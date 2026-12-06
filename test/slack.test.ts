@@ -26,13 +26,36 @@ describe("dispatch", () => {
 		expect(got[0]?.isDirect).toBe(true);
 	});
 
-	it("ignores plain channel messages, bots, itself, edits", async () => {
+	it("ignores plain channel messages, unmentioned bots, itself, edits", async () => {
 		const { b, got } = bot();
 		await b.dispatch({ event: { type: "message", channel: "C1", channel_type: "channel", user: "U1", ts: "3.3", text: "hello" } });
 		await b.dispatch({ event: { type: "message", channel: "D1", channel_type: "im", bot_id: "B1", user: "U2", ts: "4.4", text: "x" } });
 		await b.dispatch({ event: { type: "message", channel: "D1", channel_type: "im", user: "UBOT", ts: "4.5", text: "x" } });
 		await b.dispatch({ event: { type: "message", subtype: "message_changed", channel: "D1", channel_type: "im", user: "U1", ts: "4.6", text: "x" } });
 		expect(got).toHaveLength(0);
+	});
+
+	it("accepts a peer bot mention (desk wake-up)", async () => {
+		const { b, got } = bot();
+		await b.dispatch({
+			event: {
+				type: "app_mention",
+				channel: "C1",
+				user: "UPEER",
+				bot_id: "BPEER",
+				ts: "8.1",
+				thread_ts: "8.0",
+				text: "<@UBOT> need the central VPN endpoint",
+			},
+		});
+		expect(got).toHaveLength(1);
+		expect(got[0]).toMatchObject({
+			user: "UPEER",
+			fromBot: true,
+			mentioned: true,
+			threadTs: "8.0",
+			text: "need the central VPN endpoint",
+		});
 	});
 
 	it("picks up replies without mention in a thread it already answers", async () => {

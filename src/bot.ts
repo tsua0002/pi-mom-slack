@@ -10,7 +10,7 @@ import { type RunResult, type ThreadInfo, ThreadAgents, threadKey } from "./agen
 import { saveAttachments } from "./attachments.ts";
 import { type BotState, changesSince, readState, restartReason, stateFile, writeState } from "./lifecycle.ts";
 import { MAX_RESUMES, RunMarkers } from "./run-markers.ts";
-import { type IncomingMessage, SlackBot } from "./slack.ts";
+import { type IncomingMessage, type SlackApi, SlackBot } from "./slack.ts";
 import { CHANGELOG_PATH, PI_VERSION, VERSION } from "./version.ts";
 
 export interface CommandContext {
@@ -39,7 +39,7 @@ export interface SlackBotHooks {
 	/** After each run, successful or not (`error` is set when it failed). */
 	afterRun?: (ctx: RunContext, result: RunResult | undefined, error?: unknown) => Promise<void> | void;
 	/** Once connected to Slack. `reason` explains how the previous process ended. */
-	onStart?: (info: { reason: string; botUserId: string }) => Promise<void> | void;
+	onStart?: (info: { reason: string; botUserId: string; api: SlackApi }) => Promise<void> | void;
 }
 
 export interface SlackBotOptions {
@@ -60,6 +60,11 @@ export interface SlackBotOptions {
 	secretNames?: string[];
 	/** Direct message to allowed users at startup (reason of the restart). Default true. */
 	notifyOnStart?: boolean;
+	/**
+	 * Slack user IDs of peer bots allowed to wake this bot with a mention (desk cross-talk).
+	 * Peer messages still require an @mention of this bot.
+	 */
+	peerBotUserIds?: string[];
 }
 
 export interface SlackBotHandle {
@@ -80,7 +85,8 @@ export function createSlackBot(options: SlackBotOptions): SlackBotHandle {
 	const allowed = new Set(options.allowedUsers.map((u) => u.trim()).filter(Boolean));
 	if (allowed.size === 0) throw new Error("allowedUsers is empty: list the Slack member IDs allowed to use the bot");
 
-	const isAllowed = (user: string) => allowed.has("*") || allowed.has(user);
+	const peers = new Set((options.peerBotUserIds ?? []).map((u) => u.trim()).filter(Boolean));
+	const isAllowed = (user: string) => allowed.has("*") || allowed.has(user) || peers.has(user);
 	const notifyUsers = [...allowed].filter((user) => user !== "*");
 
 	const { dataDir } = options;
@@ -200,6 +206,8 @@ export function createSlackBot(options: SlackBotOptions): SlackBotHandle {
 
 	async function handle(msg: IncomingMessage): Promise<void> {
 		const t = thread(msg.channel, msg.threadTs);
+		// Peer bots may wake us with a mention; other bots stay ignored at dispatch.
+		if (msg.fromBot && msg.mentioned && !peers.has(msg.user)) return;
 		if (!isAllowed(msg.user)) {
 			// Colleagues talking in a thread the bot follows are not addressing it: only answer a mention or a DM.
 			if (msg.isDirect || msg.mentioned) await t.post("_Not authorized. Ask the bot's owner to add your Slack member ID to PI_SLACK_ALLOWED_USERS._");
@@ -277,7 +285,7 @@ export function createSlackBot(options: SlackBotOptions): SlackBotHandle {
 			if (options.notifyOnStart !== false) {
 				for (const user of notifyUsers) void slack.dm(user, `pi-mom-slack is up.\n${reason}`).catch((e) => console.warn(`[pi-mom-slack] startup message not sent to ${user}: ${errText(e)}`));
 			}
-			await options.hooks?.onStart?.({ reason, botUserId: bot.botUserId });
+			await options.hooks?.onStart?.({ reason, botUserId: bot.botUserId, api: slack });
 		},
 		async stop(signal = "stop") {
 			if (stopping) return;

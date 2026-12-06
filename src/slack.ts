@@ -25,6 +25,8 @@ export interface IncomingMessage {
 	isDirect: boolean;
 	/** The bot was mentioned (always false in a direct message). */
 	mentioned?: boolean;
+	/** Message came from another Slack app/bot (peer desk wake-up). */
+	fromBot?: boolean;
 	files: SlackFile[];
 }
 
@@ -244,24 +246,44 @@ export class SlackBot {
 		// biome-ignore lint/suspicious/noExplicitAny: Slack event payloads are untyped here
 		const e = (body as any)?.event;
 		if (process.env.PI_SLACK_DEBUG) console.log(`[slack] event type=${e?.type} channel_type=${e?.channel_type} subtype=${e?.subtype ?? "-"}`);
-		// file_share is a normal message with attachments; every other subtype (edits, joins, bots) is ignored.
-		if (!e || e.bot_id || (e.subtype && e.subtype !== "file_share") || !e.user || e.user === this.botUserId || (typeof e.text !== "string" && !Array.isArray(e.files))) return;
+		if (!e || e.user === this.botUserId) return;
 		const rawText = typeof e.text === "string" ? e.text : "";
+		const hasFiles = Array.isArray(e.files);
+		if (typeof e.text !== "string" && !hasFiles) return;
+		const mention = `<@${this.botUserId}>`;
+		const mentioned = e.type === "app_mention" || (Boolean(this.botUserId) && rawText.includes(mention));
+		const fromBot = Boolean(e.bot_id) || e.subtype === "bot_message";
+		// Other bots are ignored unless they mention us (desk peer wake-up). Humans: file_share ok; other subtypes ignored.
+		if (fromBot) {
+			if (!mentioned || !e.user) return;
+		} else if ((e.subtype && e.subtype !== "file_share") || !e.user) {
+			return;
+		}
 		const isDirect = e.channel_type === "im";
 		const threadTs: string = e.thread_ts ?? e.ts;
-		const mention = `<@${this.botUserId}>`;
-		const mentioned = e.type === "app_mention" || rawText.includes(mention);
 		const inActiveThread = Boolean(e.thread_ts) && this.activeThreads.has(`${e.channel}:${e.thread_ts}`);
 		// In channels, a mention arrives twice (app_mention and message): only app_mention counts, unless the thread
-		// is already active, where a plain reply is enough.
-		if (e.type === "message" && !isDirect && !inActiveThread) return;
-		if (!(mentioned || isDirect || inActiveThread)) return;
+		// is already active, where a plain reply is enough. Peer bot wake-ups are mention-only.
+		if (e.type === "message" && !isDirect && !inActiveThread && !fromBot) return;
+		if (fromBot && e.type === "message" && mentioned) {
+			// Prefer app_mention when Slack sends both; still accept message if only that arrives.
+		} else if (!(mentioned || isDirect || inActiveThread)) {
+			return;
+		}
 		if (!this.claim(e.channel, e.ts)) return;
 		const text = decodeEntities(rawText.split(mention).join("")).trim();
-		const files = await this.api.resolveFiles(e.files);
-		await this.handler({ channel: e.channel, threadTs, ts: e.ts, user: e.user, text, isDirect, mentioned, files }).catch((err: unknown) =>
-			console.error("[slack] handler error", err),
-		);
+		const files = fromBot ? [] : await this.api.resolveFiles(e.files);
+		await this.handler({
+			channel: e.channel,
+			threadTs,
+			ts: e.ts,
+			user: e.user,
+			text,
+			isDirect,
+			mentioned,
+			...(fromBot ? { fromBot: true } : {}),
+			files,
+		}).catch((err: unknown) => console.error("[slack] handler error", err));
 	}
 
 	/**

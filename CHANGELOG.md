@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.1
+
+- Run `prepare` → `build` so GitHub installs ship a usable `dist/` for desk consumers.
+
+## 0.2.0
+
+- Desk mode (`npx pi-mom-desk` / `createDeskBot`): named agent (`PI_SLACK_AGENT_NAME`), shared `AGENT.md` + MEMORY with lexical **smart_insert** (hard size cap), `memory_search` / `memory_update`.
+- Cross-desk in one Slack thread: accept peer bot mentions, `thread_read`, `ask_peer` with an anti-loop guard (`PI_SLACK_PEER_BOT_USER_ID`).
+- Prune inactive `threads/` workspaces at desk startup (`PI_SLACK_PRUNE_THREAD_DAYS`, default 14).
+- Keep product-specific deploy and AGENT.md out of this package.
+
 ## 0.1.3
 
 - Resolve ID-only Slack file metadata with `files.info`, support file-only messages, prefer download URLs, and report unresolved attachments to the user and pi instead of silently dropping them.

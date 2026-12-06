@@ -233,6 +233,27 @@ pi-mom-slack is not a port of mom. It keeps the idea (pi in Slack, one command) 
 
 The agent runs pi's tools, `bash` included, as the user running the bot, on that machine. Treat access to the bot like shell access: list only people you would give a shell to, and run it under a dedicated user or in a container if the machine holds anything sensitive. Removing credentials from the agent's shell prevents mistakes, not a determined agent.
 
+## Desk mode
+
+Optional ops-desk profile: a **named identity**, shared **AGENT.md** + **MEMORY** (smart_insert, never a full dump), and optional **peer** talk in the same Slack thread.
+
+```sh
+npx pi-mom-desk
+```
+
+| Variable | Role |
+|---|---|
+| `PI_SLACK_AGENT_NAME` | Desk identity string (your choice) |
+| `PI_SLACK_PEER_BOT_USER_ID` | Slack user id (`U…`) of another desk bot, if any |
+| `PI_SLACK_DATA_DIR` | Holds `AGENT.md`, `memory/`, `threads/` |
+| `PI_SLACK_PRUNE_THREAD_DAYS` | Drop inactive thread workspaces older than N days (default `14`, `0` = off) |
+
+Library API: `createDeskBot`, `deskConfigFromEnv`, `smartInsert`, peer tools. Product-specific AGENT.md, manifests and deploy live in your own app repo, not in this package.
+
+**Session model:** one pi session per Slack thread; AGENT.md + MEMORY are shared across threads of that bot, with lexical smart_insert (hard size cap).
+
+**Cross-desk:** peer bot mentions, `thread_read`, `ask_peer` (rate-limited).
+
 ## Extending it
 
 The package is also a library. `createSlackBot` takes the same settings as the CLI, plus extension points:
