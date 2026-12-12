@@ -76,6 +76,15 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Start from the highest of package.json and npm's latest, so a version published from another branch
+          # never makes the patch bump collide with or fall below npm's "latest" tag.
+          published=$(npm view "$(node -p "require('./package.json').name")" version 2>/dev/null || echo 0.0.0)
+          higher=$(node -e '
+            const [a, b] = process.argv.slice(1).map((v) => v.split(".").map(Number));
+            const cmp = a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+            console.log(cmp >= 0 ? "" : process.argv[2]);
+          ' "$(node -p "require('./package.json').version")" "$published")
+          if [ -n "$higher" ]; then npm version "$higher" --no-git-tag-version --allow-same-version > /dev/null; fi
           version=$(npm version patch --no-git-tag-version | tr -d v)
           node -e '
             const fs = require("fs");
