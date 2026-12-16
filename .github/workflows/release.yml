@@ -76,12 +76,27 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Bump from the higher of package.json and npm's "latest": a version published from another branch must
+          # not make the patch bump collide with it or fall below it (npm refuses both). No fallback on purpose:
+          # if npm cannot be read, fail here rather than publish a version npm would refuse.
+          published=$(npm view "$(node -p 'require("./package.json").name')" version)
+          base=$(node -e '
+            const parse = (v) => v.split("-")[0].split(".").map(Number);
+            const [a, b] = process.argv.slice(1).map(parse);
+            const cmp = a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+            console.log(cmp > 0 ? process.argv[1] : process.argv[2]);
+          ' "$(node -p 'require("./package.json").version')" "$published")
+          npm version "$base" --no-git-tag-version --allow-same-version > /dev/null
           version=$(npm version patch --no-git-tag-version | tr -d v)
+          # Pending "## Unreleased" notes become this version's notes.
           node -e '
             const fs = require("fs");
             const log = fs.readFileSync("CHANGELOG.md", "utf8");
-            const entry = `## ${process.argv[1]}\n\n- Works with pi ${process.argv[2]}.\n\n`;
-            fs.writeFileSync("CHANGELOG.md", log.replace(/^(# Changelog\n\n)/, `$1${entry}`));
+            const line = `- Works with pi ${process.argv[2]}.\n`;
+            const next = /^# Changelog\n\n## Unreleased\n\n/.test(log)
+              ? log.replace(/^(# Changelog\n\n)## Unreleased\n\n/, `$1## ${process.argv[1]}\n\n${line}`)
+              : log.replace(/^(# Changelog\n\n)/, `$1## ${process.argv[1]}\n\n${line}\n`);
+            fs.writeFileSync("CHANGELOG.md", next);
           ' "$version" "${{ steps.pi.outputs.latest }}"
           git add package.json package-lock.json CHANGELOG.md
           git commit -m "Align on pi ${{ steps.pi.outputs.latest }}"

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Version aligned on npm's `latest` (0.2.1). npm refused 0.1.7, 0.1.8 and 0.1.9: their tags exist but they were never published.
+- The release workflow now bumps from the higher of `package.json` and npm's `latest`, and turns this section into the release notes.
+- npm 0.2.0 and 0.2.1 were published from the desk mode branch, which is not merged: desk mode (`pi-mom-desk`, `createDeskBot`) is not in this release.
+
 ## 0.1.9
 
 - Works with pi 1.10.0.
@@ -27,11 +33,7 @@
 ## 0.1.3
 
 - Works with pi 1.6.0.
-
-## Unreleased
-
 - Show provider errors and empty model responses as failed runs in Slack instead of empty successful replies.
-
 - Add `configsFromEnv()` and multi-bot CLI profiles via `PI_SLACK_WORKSPACES`, with isolated data directories and separate Slack apps.
 - Allow all users with `PI_SLACK_ALLOWED_USERS=*`, including restart recovery, without sending DMs to the wildcard.
 - Add opt-in Git branch auto-updates with pre-deployment checks, a systemd timer and process-health rollback.
