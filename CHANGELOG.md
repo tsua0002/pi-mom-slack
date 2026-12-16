@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Resolve ID-only Slack file metadata with `files.info`, support file-only messages, prefer download URLs, and report unresolved attachments to the user and pi instead of silently dropping them.
 - Version aligned on npm's `latest` (0.2.1). npm refused 0.1.7, 0.1.8 and 0.1.9: their tags exist but they were never published.
 - The release workflow now bumps from the higher of `package.json` and npm's `latest`, and turns this section into the release notes.
 - npm 0.2.0 and 0.2.1 were published from the desk mode branch, which is not merged: desk mode (`pi-mom-desk`, `createDeskBot`) is not in this release.
