@@ -31,7 +31,7 @@ fi
 [[ $(systemctl --user show "$unit" -p WorkingDirectory --value) == "$app" ]]
 systemctl --user is-active --quiet "$unit"
 # Resolve exactly once; all remaining operations use this exact automatic resolution.
-version=$(npm view pi-mom-slack@latest version --json | "$node" -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const v=JSON.parse(s);if(typeof v!=="string"||!/^\d+\.\d+\.\d+$/.test(v))process.exit(1);console.log(v)})')
+version=$(npm view pi-mom-slack@latest version --json | "$node" -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{let v=JSON.parse(s);if(Array.isArray(v)&&v.length===1)v=v[0];if(typeof v!=="string"||!/^\d+\.\d+\.\d+$/.test(v))process.exit(1);console.log(v)})')
 previous=$baseline
 [[ ! -f $state/current ]] || previous=$(<"$state/current")
 "$node" - "$version" "$previous" <<'JS'

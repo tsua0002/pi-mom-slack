@@ -13,6 +13,7 @@ export function npmVersion(spec, run) {
     if (!result.error && result.status !== null && value?.error?.code === "E404") return null;
     throw new Error("npm registry lookup failed");
   }
+  if (Array.isArray(value) && value.length === 1) value = value[0];
   stableVersion(value);
   return value;
 }

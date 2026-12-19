@@ -41,6 +41,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - run: npm install -g npm@11.19.1
       - run: npm ci
 
       - name: Look for a new pi release
@@ -213,7 +214,8 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
-      - run: npm install -g npm@latest
+      # Keep the publishing toolchain deterministic; pi still follows registry latest.
+      - run: npm install -g npm@11.19.1
       - run: npm ci
       - run: npm run check
       - run: npm test
@@ -234,7 +236,7 @@ jobs:
           npm pack --json > "$RUNNER_TEMP/package.json"
           node scripts/check-package.mjs "$RUNNER_TEMP/package.json"
           node scripts/check-install.mjs "$RUNNER_TEMP/package.json"
-          node -e 'const fs = require("fs"); const pack = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/package.json", "utf8"))[0]; fs.appendFileSync(process.env.GITHUB_OUTPUT, `tarball=${pack.filename}\n`);'
+          echo "tarball=$(node scripts/pack-report.mjs "$RUNNER_TEMP/package.json")" >> "$GITHUB_OUTPUT"
       - name: Publish the tested tarball to latest
         env:
           TARBALL: ${{ steps.package.outputs.tarball }}

@@ -20,6 +20,12 @@ test("an already published version is a no-op", () => {
   assert.deepEqual(run.calls, [["npm", ["view", "example@1.2.3", "version", "--json"]]]);
 });
 
+test("npm 12 singleton arrays are accepted without accepting ambiguous results", () => {
+  assert.equal(npmVersion("example@1.2.3", runner([ok(["1.2.3"])])), "1.2.3");
+  assert.equal(recoverRelease(pkg, runner([ok(["1.2.3"])])), "");
+  assert.throws(() => npmVersion("example", runner([ok(["1.2.3", "1.2.4"])])));
+});
+
 test("missing newer version recovers only the existing tag at HEAD", () => {
   const run = runner([missing, ok("1.2.2"), { status: 0, stdout: "abc\n" }, { status: 0, stdout: "abc\n" }]);
   assert.equal(recoverRelease(pkg, run), "v1.2.3");
