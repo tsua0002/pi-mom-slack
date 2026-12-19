@@ -7,14 +7,15 @@ trap 'rm -rf "$tmp"' EXIT
 export HOME=$tmp/home
 mkdir -p "$HOME" "$tmp/bin" "$tmp/app"
 export TEST_APP=$tmp/app TEST_LOG=$tmp/log TEST_PID=$tmp/pid TEST_LATEST=0.2.3
-export TEST_AUDIT=0 TEST_RESTART=0
+export TEST_AUDIT=0 TEST_RESTART=0 TEST_NPM12=1
 node=$(command -v node)
 cat > "$tmp/bin/npm" <<'SH'
 #!/usr/bin/env bash
 set -eu
 echo "$*" >> "$TEST_LOG"
 case $1 in
- view) printf '"%s"\n' "$TEST_LATEST" ;;
+ view)
+ if [[ $TEST_NPM12 == 1 ]]; then printf '["%s"]\n' "$TEST_LATEST"; else printf '"%s"\n' "$TEST_LATEST"; fi ;;
  audit) exit "$TEST_AUDIT" ;;
  install)
  mkdir -p node_modules/pi-mom-slack/dist
@@ -68,7 +69,8 @@ grep -q "WorkingDirectory=$TEST_APP" "$drop"
 grep -q "PI_SLACK_ENV_FILE=$TEST_APP/.env" "$drop"
 grep -q 'ExecStart=/' "$drop"
 grep -q -- '--omit=dev --audit-level=high' "$TEST_LOG"
-# No-op latest still resolves only once and does not install.
+# No-op latest still resolves only once and does not install (npm 11 format).
+export TEST_NPM12=0
 : > "$TEST_LOG"
 bash "$root/scripts/npm-auto-update.sh"
 [[ $(grep -c '^view ' "$TEST_LOG") == 1 ]]

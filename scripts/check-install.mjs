@@ -6,13 +6,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+import { singlePack } from "./pack-report.mjs";
 
 let cwd;
 try {
   assert(process.argv.length === 3, "Usage: node scripts/check-install.mjs <npm-pack.json>");
   const packs = JSON.parse(readFileSync(resolve(process.argv[2]), "utf8"));
-  assert(Array.isArray(packs) && packs.length === 1, "Expected one packed tarball");
-  const { filename, name, version } = packs[0];
+  const { filename, name, version } = singlePack(packs);
   assert.equal(name, "pi-mom-slack");
   assert.equal(filename, `pi-mom-slack-${version}.tgz`);
   const tarball = resolve(filename);

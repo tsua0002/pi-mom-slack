@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.3
+
+- Pin the GitHub Actions npm toolchain to tested npm 11.19.1 while continuing to follow official pi `latest`.
+- Support npm 11/12 JSON formats for package checks, release recovery and server updates.
+- The 0.2.2 tag was not published: its package checks caught npm 12's changed JSON format before publication.
+
 ## 0.2.2
 
 - Restore pi 1.10.0 and its aligned dependencies while retaining desk mode and attachment fixes.

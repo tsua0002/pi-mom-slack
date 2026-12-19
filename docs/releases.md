@@ -21,12 +21,12 @@ A failed workflow is not a successful release. Retry its failed jobs only after 
 
 These versions were tagged on the desk feature branch with pi 1.5.2, while `main` had newer pi dependencies. npm's `latest` moved to 0.2.1. Later automated 0.1.x publications failed because npm would not implicitly move `latest` backwards. The Actions log for run `49024099266` confirms that error for 0.1.9.
 
-The recovery candidate, 0.2.2, combines the desk and attachment changes with `main`'s pi 1.10.0. It must pass the release checks and be published before servers can receive it through `latest`.
+The recovery release, 0.2.3, combines the desk and attachment changes with `main`'s pi 1.10.0. The 0.2.2 tag was not published: its checks caught a changed npm 12 JSON format before publication. CI, updater and publishing jobs now use tested npm 11.19.1, and JSON readers also support npm 12. pi continues to follow the registry's official `latest`.
 
 After confirming the replacement is published and installable, an npm maintainer can deprecate the affected versions:
 
 ```sh
-npm deprecate 'pi-mom-slack@>=0.2.0 <0.2.2' 'Outdated pi dependencies. Update to pi-mom-slack@latest (>=0.2.2).'
+npm deprecate 'pi-mom-slack@>=0.2.0 <0.2.3' 'Outdated pi dependencies. Update to pi-mom-slack@latest (>=0.2.3).'
 ```
 
 This changes registry metadata and requires explicit maintainer authorization. Deprecation does not update installed servers. Avoid moving `latest` to 0.1.6 as a routine fix: that removes desk functionality and still contains older dependencies.

@@ -6,14 +6,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
+import { singlePack } from "./pack-report.mjs";
 
 try {
   assert(process.argv.length === 3, "Usage: node scripts/check-package.mjs <npm-pack.json>");
   const root = new URL("../", import.meta.url);
   const pkg = JSON.parse(await readFile(new URL("package.json", root), "utf8"));
   const packs = JSON.parse(await readFile(resolve(process.argv[2]), "utf8"));
-  assert(Array.isArray(packs) && packs.length === 1, "Expected one npm pack JSON entry");
-  const pack = packs[0];
+  const pack = singlePack(packs);
   assert.equal(pack.name, pkg.name, "Packed name differs from package.json");
   assert.equal(pack.version, pkg.version, "Packed version differs from package.json");
   assert(Array.isArray(pack.files), "Missing npm pack file listing");

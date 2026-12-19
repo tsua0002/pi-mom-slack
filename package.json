@@ -1,6 +1,6 @@
 {
   "name": "pi-mom-slack",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Run the pi coding agent in Slack: one pi session per thread, in one command. Desk mode for named ops agents with shared MEMORY.",
   "license": "MIT",
   "author": "tsua0002",
