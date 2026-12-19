@@ -25,9 +25,15 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
-      - name: Install the packed tarball and run the CLI
+      - name: Test staged npm latest updater offline
+        if: runner.os == 'Linux'
+        run: bash test/npm-auto-update.test.sh
+      - name: Check release dependency alignment
+        run: node scripts/release-guard.mjs
+      - name: Block high and critical dependency advisories
+        run: npm audit --audit-level=high
+      - name: Install the packed tarball and run both CLIs
         run: |
-          npm pack
-          npm install -g ./pi-mom-slack-*.tgz
-          pi-mom-slack --version
-          pi-mom-slack --help
+          npm pack --json > "$RUNNER_TEMP/package.json"
+          node scripts/check-package.mjs "$RUNNER_TEMP/package.json"
+          node scripts/check-install.mjs "$RUNNER_TEMP/package.json"

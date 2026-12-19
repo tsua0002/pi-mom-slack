@@ -111,6 +111,10 @@ The bot sends you a direct message when it is up. In a channel, invite it with `
 <img src="docs/screenshots/12-server-report.jpg" alt="Running on a server: the agent writes a system report, uploads it to the thread and sums it up" width="40%">
 <img src="docs/screenshots/11-model.jpg" alt="!model lists the models pi has credentials for" width="40%">
 
+### Files shared in a thread
+
+Files attached to an incoming message are downloaded into that thread's working directory and their paths are passed to pi. File-only messages and Slack snippet files are supported. When Slack sends only a file ID, the bot resolves its metadata with `files.info` (`files:read` required). Lookup or download failures are shown in the thread and passed to pi, rather than silently dropping the file. This does not import older attachments from thread history.
+
 ## Configuration
 
 | Variable | Default | |
@@ -171,7 +175,7 @@ After=network-online.target
 
 [Service]
 WorkingDirectory=%h/pi-slack
-ExecStart=/usr/bin/env npx --yes pi-mom-slack@0.1.1
+ExecStart=/usr/bin/env npx --yes pi-mom-slack@latest
 Restart=on-failure
 
 [Install]
@@ -183,7 +187,29 @@ systemctl --user enable --now pi-mom-slack
 sudo loginctl enable-linger $USER   # keep it running after logout
 ```
 
-Pin the version and update it on purpose: the startup message lists what changed. `pi-mom-slack@latest` also works, but then every restart may run a release you have not read, including the automatic pi updates. Under systemd, `npx` must be on the unit's `PATH` (with nvm, set `Environment=PATH=…` to nvm's `bin` folder), or use `scripts/deploy-ssh.sh`, which does it for you.
+This simple unit resolves `latest` at startup but does not stage updates or roll back failed startups. For unattended servers, use the staged npm updater below to follow `latest` automatically. Under systemd, `npx` must be on the unit's `PATH` (with nvm, set `Environment=PATH=…` to nvm's `bin` folder), or use `scripts/deploy-ssh.sh`, which does it for you.
+
+### Automatic npm `latest` updates (recommended for servers)
+
+For an existing Linux **user systemd** service with an app directory containing `package.json` and `.env`, copy `scripts/install-npm-auto-update.sh` and `scripts/npm-auto-update.sh` onto the server. Run as the bot's service user:
+
+```sh
+bash scripts/install-npm-auto-update.sh /home/tota/pi-mom-slack
+# Desk service, if applicable:
+# bash scripts/install-npm-auto-update.sh /home/tota/my-desk my-desk.service pi-mom-desk
+```
+
+This follows npm's `latest` automatically, checking every two minutes. It resolves the channel once per update, installs into an isolated release directory, checks installed pi dependency alignment and both binaries, imports the API, and rejects high/critical production audit findings before switching. There is no version to maintain manually on each server. The updater keeps the app working directory, `.env`, data and service environment; it never sources `.env` as shell code. Node/npm and `flock` must be available, with user linger enabled.
+
+Activation changes only a dedicated systemd drop-in. The same process must remain active for 15 seconds or the updater attempts to restore the previous service configuration. This checks process stability, not an end-to-end Slack/model request. Persistent data is not rolled back; back it up before state migrations. Successful release directories are retained, so monitor disk usage. The installer targets one app/service per Unix user and rejects coexistence with the Git updater. The installer/updater scripts are snapshots; rerun the installer when upgrading them.
+
+```sh
+systemctl --user start pi-mom-slack-npm-update.service  # check latest now
+journalctl --user -u pi-mom-slack-npm-update -f
+systemctl --user disable --now pi-mom-slack-npm-update.timer  # stop checking
+```
+
+Stopping the timer leaves the current release running. Stop any running update service before manual intervention. To restore the original service command, remove its `90-npm-auto-update.conf` drop-in, run `systemctl --user daemon-reload`, and restart the bot. Keep the original app installation intact. See [release and recovery notes](docs/releases.md).
 
 ### Automatic Git updates (archive deployments)
 
@@ -229,6 +255,27 @@ pi-mom-slack is not a port of mom. It keeps the idea (pi in Slack, one command) 
 
 The agent runs pi's tools, `bash` included, as the user running the bot, on that machine. Treat access to the bot like shell access: list only people you would give a shell to, and run it under a dedicated user or in a container if the machine holds anything sensitive. Removing credentials from the agent's shell prevents mistakes, not a determined agent.
 
+## Desk mode
+
+Optional ops-desk profile: a **named identity**, shared **AGENT.md** + **MEMORY** (smart_insert, never a full dump), and optional **peer** talk in the same Slack thread.
+
+```sh
+npx pi-mom-desk
+```
+
+| Variable | Role |
+|---|---|
+| `PI_SLACK_AGENT_NAME` | Desk identity string (your choice) |
+| `PI_SLACK_PEER_BOT_USER_ID` | Slack user id (`U…`) of another desk bot, if any |
+| `PI_SLACK_DATA_DIR` | Holds `AGENT.md`, `memory/`, `threads/` |
+| `PI_SLACK_PRUNE_THREAD_DAYS` | Drop inactive thread workspaces older than N days (default `14`, `0` = off) |
+
+Library API: `createDeskBot`, `deskConfigFromEnv`, `smartInsert`, peer tools. Product-specific AGENT.md, manifests and deploy live in your own app repo, not in this package.
+
+**Session model:** one pi session per Slack thread; AGENT.md + MEMORY are shared across threads of that bot, with lexical smart_insert (hard size cap).
+
+**Cross-desk:** peer bot mentions, `thread_read`, `ask_peer` (rate-limited).
+
 ## Extending it
 
 The package is also a library. `createSlackBot` takes the same settings as the CLI, plus extension points:
@@ -268,7 +315,7 @@ await bot.start();
 
 ## Staying current with pi
 
-A daily GitHub Action checks for a new pi release. When the tests pass with it, a new patch version of pi-mom-slack is published; when they fail, pi itself is asked to fix the code and the fix arrives as a pull request reviewed by a human. Nothing is published without green tests. See [`.github/workflows/release.yml`](.github/workflows/release.yml). For a fork: set the `OPENROUTER_API_KEY` secret (and optionally a `PI_MODEL` variable, `provider/model`), and configure npm trusted publishing for `release.yml`.
+A daily GitHub Action checks for a new pi release. When the tests pass with it, a new patch version of pi-mom-slack is published; when they fail, pi itself is asked to fix the code and the fix arrives as a pull request reviewed by a human. Releases must belong to `main` history, match their tag, advance npm's `latest` version, and pass tests, package checks and a dependency audit blocking high/critical findings. Low/moderate advisories inherited from official pi are accepted by default and remain visible; we follow upstream fixes rather than forking pi or overriding its pins. Findings in our own code or independently selected dependencies must be reviewed and fixed. CI and releases also install the actual tarball in a fresh consumer project and audit that installation, so root-only overrides cannot hide vulnerable published dependencies. The exact tested tarball is published to `latest`. See [`.github/workflows/release.yml`](.github/workflows/release.yml) and the [release recovery runbook](docs/releases.md). For a fork: set the `OPENROUTER_API_KEY` secret (and optionally a `PI_MODEL` variable, `provider/model`), and configure npm trusted publishing for `release.yml`.
 
 ## Development
 
