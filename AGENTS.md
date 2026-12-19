@@ -6,10 +6,14 @@ Goal: the simplest setup (manifest, three variables, `npx pi-mom-slack`), robust
 ## Layout
 
 - `src/slack.ts`: Socket Mode transport and Slack Web API calls. `@slack/socket-mode` 3.x never emits `events_api`:
-  listen to `slack_event` and filter on `type === "events_api"`.
+  listen to `slack_event` and filter on `type === "events_api"`. Peer bot mentions are accepted for desk cross-talk.
 - `src/agent.ts`: pi sessions (`createAgentSession`, `SessionManager.continueRecent`), one working directory per thread.
-- `src/bot.ts`: `createSlackBot`, commands, reactions, run markers, resume after restart, startup message.
-- `src/cli.ts`: the `npx` entry point. `src/index.ts`: the public API.
+- `src/bot.ts`: `createSlackBot`, commands, reactions, run markers, resume after restart, startup message, `peerBotUserIds`.
+- `src/memory.ts`: AGENT.md + MEMORY store, lexical smart_insert, memory tools.
+- `src/peer.ts`: `thread_read` / `ask_peer` tools and anti-loop guard.
+- `src/desk.ts` / `src/desk-cli.ts`: desk mode entry (`npx pi-mom-desk`).
+- `src/prune.ts`: drop old thread workspaces.
+- `src/cli.ts`: the `npx pi-mom-slack` entry point. `src/index.ts`: the public API.
 - `test/`: vitest. `test/pi-session.test.ts` runs a real pi session against a local scripted OpenAI-compatible server.
 
 ## Rules

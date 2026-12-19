@@ -26,14 +26,15 @@ jobs:
       contents: write
       pull-requests: write
     outputs:
-      tag: ${{ steps.release.outputs.tag }}
+      tag: ${{ steps.release.outputs.tag || steps.recover.outputs.tag }}
     env:
       PI: "@earendil-works/pi-coding-agent"
     steps:
       # No git credentials in the working copy: pi runs below with --approve on a brand new pi release, and must not
-      # be able to push. The push steps pass the token explicitly.
+      # be able to push. Only the push steps enable temporary askpass authentication.
       - uses: actions/checkout@v6
         with:
+          ref: main
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v6
@@ -46,11 +47,17 @@ jobs:
         id: pi
         run: |
           current=$(node -p "require('./package.json').dependencies['$PI']")
-          latest=$(npm view "$PI" version)
+          latest=$(npm view "$PI" dist-tags.latest)
+          node --input-type=module -e 'import { assertPiUpdate } from "./scripts/release-guard.mjs"; assertPiUpdate(process.argv[1], process.argv[2])' "$current" "$latest"
           echo "current=$current latest=$latest"
           echo "current=$current" >> "$GITHUB_OUTPUT"
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
           if [ "$current" = "$latest" ]; then echo "new=false" >> "$GITHUB_OUTPUT"; else echo "new=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Recover an unpublished release when pi is already aligned
+        id: recover
+        if: steps.pi.outputs.new == 'false'
+        run: node scripts/recover-release.mjs
 
       - name: Align on pi ${{ steps.pi.outputs.latest }}
         if: steps.pi.outputs.new == 'true'
@@ -60,6 +67,11 @@ jobs:
           tb=$(npm view "$PI@$v" dependencies.typebox)
           npm install --save-exact --no-audit --no-fund "$PI@$v" "@earendil-works/pi-ai@$ai" "typebox@$tb"
 
+      - name: Verify aligned pi metadata and lockfile
+        env:
+          EXPECTED_PI: ${{ steps.pi.outputs.latest }}
+        run: node scripts/release-guard.mjs
+
       - name: Test
         id: test
         if: steps.pi.outputs.new == 'true'
@@ -67,6 +79,10 @@ jobs:
         run: |
           set -o pipefail
           { npm run check && npm test && npm run build; } 2>&1 | tee test-output.txt
+
+      - name: Block high and critical dependency advisories before release
+        if: steps.pi.outputs.new == 'true' && steps.test.outcome == 'success'
+        run: npm audit --audit-level=high
 
       - name: Commit, tag and hand over to publish
         id: release
@@ -83,10 +99,24 @@ jobs:
             const entry = `## ${process.argv[1]}\n\n- Works with pi ${process.argv[2]}.\n\n`;
             fs.writeFileSync("CHANGELOG.md", log.replace(/^(# Changelog\n\n)/, `$1${entry}`));
           ' "$version" "${{ steps.pi.outputs.latest }}"
+          latest=$(npm view "$(node -p 'require("./package.json").name')" dist-tags.latest)
+          node scripts/release-guard.mjs "v$version" "$latest"
           git add package.json package-lock.json CHANGELOG.md
           git commit -m "Align on pi ${{ steps.pi.outputs.latest }}"
           git tag "v$version"
-          git push "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" HEAD:main "v$version"
+          askpass=$(mktemp)
+          trap 'rm -f "$askpass"' EXIT
+          cat > "$askpass" <<'ASKPASS'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' 'x-access-token' ;;
+            *Password*) printf '%s\n' "$GH_TOKEN" ;;
+            *) exit 1 ;;
+          esac
+          ASKPASS
+          chmod 700 "$askpass"
+          export GIT_ASKPASS="$askpass" GIT_TERMINAL_PROMPT=0
+          git -c credential.helper= push --atomic "https://github.com/${{ github.repository }}.git" HEAD:main "v$version"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
 
       # Tests failed: pi fixes the code, a human reviews the pull request.
@@ -129,7 +159,19 @@ jobs:
           touch pi-summary.txt
           git add -A -- . ':!retest.txt' ':!pi-summary.txt'
           git commit -m "Align on pi $v (fix proposed by pi)" || git commit --allow-empty -m "Align on pi $v (no fix found)"
-          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" "$branch"
+          askpass=$(mktemp)
+          trap 'rm -f "$askpass"' EXIT
+          cat > "$askpass" <<'ASKPASS'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' 'x-access-token' ;;
+            *Password*) printf '%s\n' "$GH_TOKEN" ;;
+            *) exit 1 ;;
+          esac
+          ASKPASS
+          chmod 700 "$askpass"
+          export GIT_ASKPASS="$askpass" GIT_TERMINAL_PROMPT=0
+          git -c credential.helper= push --force "https://github.com/${{ github.repository }}.git" "$branch"
           if [ "$status" -eq 0 ]; then result="Checks pass after the fix."; else result="Checks still fail after the fix: needs a human."; fi
           {
             echo "pi $v broke the checks. pi proposed this fix. $result"
@@ -160,6 +202,12 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.event_name == 'push' && github.ref || needs.pi-update.outputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Release commit is on main
+        run: |
+          git fetch origin main
+          git merge-base --is-ancestor HEAD origin/main
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -169,8 +217,25 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
-      - name: Tag and package version agree
+      - run: bash test/npm-auto-update.test.sh
+      - name: Validate release metadata and latest version
         env:
           TAG: ${{ github.event_name == 'push' && github.ref_name || needs.pi-update.outputs.tag }}
-        run: test "$TAG" = "v$(node -p 'require("./package.json").version')"
-      - run: npm publish
+        run: |
+          # Fail closed if the registry lookup fails. Never move latest backwards.
+          latest=$(npm view "$(node -p 'require("./package.json").name')" dist-tags.latest)
+          pi_latest=$(npm view "@earendil-works/pi-coding-agent" dist-tags.latest)
+          EXPECTED_PI="$pi_latest" node scripts/release-guard.mjs "$TAG" "$latest"
+      - run: npm audit --audit-level=high
+      - name: Validate built package and consumer installation
+        id: package
+        run: |
+          npm run build
+          npm pack --json > "$RUNNER_TEMP/package.json"
+          node scripts/check-package.mjs "$RUNNER_TEMP/package.json"
+          node scripts/check-install.mjs "$RUNNER_TEMP/package.json"
+          node -e 'const fs = require("fs"); const pack = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/package.json", "utf8"))[0]; fs.appendFileSync(process.env.GITHUB_OUTPUT, `tarball=${pack.filename}\n`);'
+      - name: Publish the tested tarball to latest
+        env:
+          TARBALL: ${{ steps.package.outputs.tarball }}
+        run: npm publish "$TARBALL" --tag latest

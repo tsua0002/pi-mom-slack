@@ -1,7 +1,7 @@
 {
   "name": "pi-mom-slack",
-  "version": "0.1.9",
-  "description": "Run the pi coding agent in Slack: one pi session per thread, in one command.",
+  "version": "0.2.2",
+  "description": "Run the pi coding agent in Slack: one pi session per thread, in one command. Desk mode for named ops agents with shared MEMORY.",
   "license": "MIT",
   "author": "tsua0002",
   "type": "module",
@@ -20,7 +20,8 @@
     "mom"
   ],
   "bin": {
-    "pi-mom-slack": "dist/cli.js"
+    "pi-mom-slack": "dist/cli.js",
+    "pi-mom-desk": "dist/desk-cli.js"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -46,6 +47,7 @@
     "check": "tsc --noEmit",
     "test": "vitest run",
     "start": "node --experimental-strip-types src/cli.ts",
+    "prepare": "npm run build",
     "prepack": "npm run build"
   },
   "dependencies": {
