@@ -54,25 +54,36 @@ trap 'exit 143' TERM
   npm install --omit=dev --ignore-scripts --engine-strict --no-audit --no-fund --save-exact "pi-mom-slack@$version"
   npm audit --omit=dev --audit-level=high
   "$node" --input-type=module - "$version" <<'JS'
-import {readFileSync,statSync,realpathSync} from 'node:fs';
+import {readFileSync,statSync,realpathSync,existsSync} from 'node:fs';
 import {createRequire} from 'node:module';
-import {resolve,sep} from 'node:path';
+import {resolve,sep,join} from 'node:path';
+// Read metadata along npm's lookup paths without requiring a package.json export
+// or a CommonJS entry point. pi exposes its API for ESM imports only.
+function metadata(req,name){
+ for(const base of req.resolve.paths(name)??[]){
+  const file=join(base,name,'package.json');
+  if(!existsSync(file))continue;
+  const pkg=JSON.parse(readFileSync(file,'utf8'));
+  if(pkg.name!==name)throw Error('Unexpected package metadata: '+name);
+  return {file,pkg};
+ }
+ throw Error('Missing package metadata: '+name);
+}
 const require=createRequire(resolve('package.json'));
 const file=require.resolve('pi-mom-slack/package.json');
 const p=JSON.parse(readFileSync(file,'utf8'));
 if(p.version!==process.argv[2])throw Error('Installed version mismatch');
 const local=createRequire(file);
 const agentName='@earendil-works/pi-coding-agent';
-const agentFile=local.resolve(agentName+'/package.json');
-const agent=JSON.parse(readFileSync(agentFile,'utf8'));
+const {file:agentFile,pkg:agent}=metadata(local,agentName);
 const agentRequire=createRequire(agentFile);
 const exact=/^\d+\.\d+\.\d+$/;
 if(!exact.test(p.dependencies[agentName])||agent.version!==p.dependencies[agentName])
  throw Error('coding-agent dependency mismatch');
 for(const name of ['@earendil-works/pi-ai','typebox']){
  const expected=agent.dependencies[name];
- const actual=JSON.parse(readFileSync(agentRequire.resolve(name+'/package.json'),'utf8')).version;
- const appActual=JSON.parse(readFileSync(local.resolve(name+'/package.json'),'utf8')).version;
+ const actual=metadata(agentRequire,name).pkg.version;
+ const appActual=metadata(local,name).pkg.version;
  if(!exact.test(expected)||actual!==expected||appActual!==expected||p.dependencies[name]!==expected)
   throw Error('Upstream dependency mismatch: '+name);
 }

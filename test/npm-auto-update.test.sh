@@ -24,13 +24,15 @@ case $1 in
  for name in pi-ai pi-coding-agent; do
    mkdir -p "node_modules/@earendil-works/$name"
    if [[ $name == pi-coding-agent ]]; then
-     printf '{"version":"1.10.0","dependencies":{"@earendil-works/pi-ai":"1.9.9","typebox":"1.3.27"}}' > "node_modules/@earendil-works/$name/package.json"
+     printf '{"name":"@earendil-works/pi-coding-agent","version":"1.10.0","exports":{".":"./index.js"},"dependencies":{"@earendil-works/pi-ai":"1.9.9","typebox":"1.3.27"}}' > "node_modules/@earendil-works/$name/package.json"
    else
-     printf '{"version":"1.9.9"}' > "node_modules/@earendil-works/$name/package.json"
+     printf '{"name":"@earendil-works/pi-ai","version":"1.9.9","exports":{".":"./index.js"}}' > "node_modules/@earendil-works/$name/package.json"
    fi
+   touch "node_modules/@earendil-works/$name/index.js"
  done
  mkdir -p node_modules/typebox
- printf '{"version":"1.3.27"}' > node_modules/typebox/package.json
+ printf '{"name":"typebox","version":"1.3.27","exports":{".":"./index.js"}}' > node_modules/typebox/package.json
+ touch node_modules/typebox/index.js
  ;;
  *) exit 99 ;;
 esac
