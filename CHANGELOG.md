@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.4
+
+- Works with pi 1.11.0.
+
 ## 0.2.3
 
 - Pin the GitHub Actions npm toolchain to tested npm 11.19.1 while continuing to follow official pi `latest`.
