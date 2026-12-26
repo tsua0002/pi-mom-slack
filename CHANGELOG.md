@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.5
+
+- Works with pi 1.12.0.
+
 ## 0.2.4
 
 - Works with pi 1.11.0.
